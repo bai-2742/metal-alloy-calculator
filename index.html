@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Metal Alloy Design & Mass Balance Calculator</title>
+<style>
+:root{--navy:#17365d;--blue:#1769aa;--pale:#eef5fc;--ink:#172b4d;--muted:#64748b;--line:#d9e2ec;--green:#16834a;--orange:#b96b08;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:var(--ink);font:15px/1.55 "Segoe UI",Arial,sans-serif}
+header{background:linear-gradient(120deg,#122b4b,#1d5d91);color:white;padding:30px 22px}
+.wrap{max-width:1180px;margin:auto;padding:0 18px}header h1{margin:0 0 7px;font-size:clamp(24px,4vw,34px)}header p{margin:0;color:#dceafa;max-width:850px}
+main{padding:24px 0 45px}.card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:22px;margin:0 0 18px;box-shadow:0 4px 14px #16365b0a}
+h2{font-size:21px;margin:0 0 15px;color:var(--navy)}h3{font-size:17px;margin:18px 0 10px;color:var(--navy)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+label{display:block;font-weight:650;margin:0 0 6px}input,select,textarea{width:100%;padding:11px 12px;border:1px solid #c7d2df;border-radius:9px;background:white;color:#172b4d;font:inherit}input:focus,select:focus,textarea:focus{outline:3px solid #d8eafe;border-color:var(--blue)}small,.help{color:var(--muted)}.help{font-size:13px;margin:6px 0 0}
+textarea{min-height:118px;resize:vertical;font-family:Consolas,monospace}
+button{border:0;border-radius:9px;padding:11px 17px;font:650 14px inherit;cursor:pointer;background:var(--blue);color:white}button:hover{filter:brightness(.94)}button.secondary{background:#e8eef6;color:var(--navy)}button.danger{background:#fff0ef;color:var(--red);padding:7px 10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.status{padding:12px 15px;border-radius:10px;margin:12px 0}.ok{background:#eaf8f0;border-left:4px solid var(--green)}.warn{background:#fff6e8;border-left:4px solid #df8b17}.error{background:#fff0ef;border-left:4px solid var(--red)}
+table{border-collapse:collapse;width:100%;margin:10px 0 4px;font-size:14px}th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line)}th{background:#f1f5f9;color:#334155}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.kpi{padding:15px;border:1px solid var(--line);background:#f8fafc;border-radius:12px}.kpi span{display:block;color:var(--muted);font-size:13px}.kpi strong{font-size:23px;color:var(--navy);font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr auto;gap:9px;align-items:end;padding:10px 0;border-bottom:1px solid #edf1f5}.row label{font-size:12px}.row input,.row select{padding:9px}.pill{display:inline-block;padding:3px 9px;border-radius:99px;background:#e9f2fb;color:#17558b;font-size:12px;font-weight:700}
+.note{font-size:13px;color:var(--muted)}.hidden{display:none}.footer{text-align:center;color:var(--muted);font-size:12px;padding:12px}
+@media(max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:1fr}}
+@media(max-width:480px){.grid,.grid.two{grid-template-columns:1fr}.card{padding:16px}}
+@media print{body{background:white}.no-print,header p{display:none!important}.card{box-shadow:none;break-inside:avoid}header{background:#17365d!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Metal Alloy Design & Mass Balance Calculator</h1>
+<p>Educational engineering tool for target-composition planning, feedstock charge estimation, recovery correction, elemental reference properties and report generation.</p>
+</div></header>
+<main class="wrap">
+<section class="card">
+<h2>1. Batch and Base Metal Details</h2>
+<div class="grid">
+<div><label for="batch">Target batch size (kg)</label><input id="batch" type="number" min="0.001" step="any" value="1000"></div>
+<div><label for="base">Base metal</label><select id="base"></select></div>
+<div><label for="basePurity">Base metal purity (%)</label><input id="basePurity" type="number" min="0.01" max="100" step="any" value="99.9"></div>
+<div><label for="baseRecovery">Base metal recovery (%)</label><input id="baseRecovery" type="number" min="0.01" max="100" step="any" value="90"></div>
+</div>
+<p class="help">Purity is the fraction of the feedstock that is the named element. Recovery is the fraction expected to reach the final alloy.</p>
+</section>
+
+<section class="card">
+<h2>2. Target Final Composition</h2>
+<p class="help">Enter one element per row. The base metal must be included. All target weight percentages must total exactly 100%.</p>
+<div id="compositionRows"></div>
+<div class="actions no-print"><button class="secondary" id="addElement">+ Add element</button><button class="secondary" id="loadExample">Load Au-Cu-Fe example</button></div>
+<div id="sumStatus" class="status warn">Composition total: 100.00%</div>
+</section>
+
+<section class="card">
+<h2>3. Feedstock Purity and Recovery</h2>
+<p class="help">Set the elemental feedstock purity and recovery for each alloying addition. The base metal uses the values in Section 1.</p>
+<div id="feedRows"></div>
+<p class="note">The calculator uses your entered values. It does not silently assume 100% recovery.</p>
+</section>
+
+<section class="card">
+<h2>4. Calculate Mass Balance</h2>
+<div class="actions no-print"><button id="calculate">Calculate Mass Balance</button><button class="secondary" id="reset">Reset Example</button></div>
+<div id="messages" aria-live="polite"></div>
+</section>
+
+<section class="card" id="results">
+<h2>5. Calculation Results</h2>
+<p class="help">Your results will appear here after calculation.</p>
+<div id="resultContent"></div>
+<div class="actions no-print hidden" id="exportActions"><button id="csv">Download CSV Report</button><button class="secondary" id="print">Print / Save PDF</button></div>
+</section>
+
+<section class="card">
+<h2>6. Elemental Properties Reference</h2>
+<p class="help">Choose an element to view reference data. Values are approximate reference values for pure elements, not guaranteed properties of the finished alloy.</p>
+<div class="grid two">
+<div><label for="propertyElement">Select element</label><select id="propertyElement"></select></div>
+<div><label>Data coverage</label><div class="status ok" style="margin:0">118 element symbols supported for composition input. Reference properties are shown where available.</div></div>
+</div>
+<div id="propertyResult"></div>
+</section>
+
+<section class="card">
+<h2>7. Master Alloy Catalogue</h2>
+<p>The built-in entries below are illustrative examples for demonstrating catalogue matching, not supplier-certified specifications. Confirm every grade and composition from a supplier datasheet before practical use.</p>
+<div class="grid two">
+<div><label for="catalogueBase">Catalogue carrier / base metal</label><select id="catalogueBase"></select></div>
+<div><label for="catalogueSolute">Alloying element</label><select id="catalogueSolute"></select></div>
+</div>
+<div id="catalogueResult" class="status warn">Select a base metal and alloying element to check catalogue entries.</div>
+<p class="note">If no grade is listed, the mass-balance calculation uses an elemental-feedstock estimate. This catalogue lookup does not automatically substitute a master alloy into the charge calculation.</p>
+</section>
+
+<section class="card">
+<h2>8. Assumptions and Important Notes</h2>
+<ul>
+<li>This is a preliminary educational mass-balance calculator, not a production furnace-control system.</li>
+<li>Calculations assume each target element is supplied independently as an elemental feedstock.</li>
+<li>Charge mass = required target element mass ÷ (feedstock purity fraction × recovery fraction).</li>
+<li>Unspecified impurities are estimated from the entered purity but their chemical identities are not known.</li>
+<li>Element-specific reactions, oxidation, slag/dross losses, evaporation, contamination and interactions between elements are not modelled.</li>
+<li>Density and melting point are pure-element reference values. Alloy properties require verified alloy-specific data and may depend on processing and heat treatment.</li>
+<li>For academic or industrial submission, validate input data, equations, supplier grades and assumptions with your instructor or qualified metallurgist.</li>
+</ul>
+</section>
+<div class="footer">Metal Alloy Design & Mass Balance Calculator • Standalone offline HTML application • No internet connection required</div>
+</main>
+<script>
+const elements = [
+["H","Hydrogen"],["He","Helium"],["Li","Lithium"],["Be","Beryllium"],["B","Boron"],["C","Carbon"],["N","Nitrogen"],["O","Oxygen"],["F","Fluorine"],["Ne","Neon"],
+["Na","Sodium"],["Mg","Magnesium"],["Al","Aluminium"],["Si","Silicon"],["P","Phosphorus"],["S","Sulfur"],["Cl","Chlorine"],["Ar","Argon"],["K","Potassium"],["Ca","Calcium"],
+["Sc","Scandium"],["Ti","Titanium"],["V","Vanadium"],["Cr","Chromium"],["Mn","Manganese"],["Fe","Iron"],["Co","Cobalt"],["Ni","Nickel"],["Cu","Copper"],["Zn","Zinc"],
+["Ga","Gallium"],["Ge","Germanium"],["As","Arsenic"],["Se","Selenium"],["Br","Bromine"],["Kr","Krypton"],["Rb","Rubidium"],["Sr","Strontium"],["Y","Yttrium"],["Zr","Zirconium"],
+["Nb","Niobium"],["Mo","Molybdenum"],["Tc","Technetium"],["Ru","Ruthenium"],["Rh","Rhodium"],["Pd","Palladium"],["Ag","Silver"],["Cd","Cadmium"],["In","Indium"],["Sn","Tin"],
+["Sb","Antimony"],["Te","Tellurium"],["I","Iodine"],["Xe","Xenon"],["Cs","Caesium"],["Ba","Barium"],["La","Lanthanum"],["Ce","Cerium"],["Pr","Praseodymium"],["Nd","Neodymium"],
+["Pm","Promethium"],["Sm","Samarium"],["Eu","Europium"],["Gd","Gadolinium"],["Tb","Terbium"],["Dy","Dysprosium"],["Ho","Holmium"],["Er","Erbium"],["Tm","Thulium"],["Yb","Ytterbium"],
+["Lu","Lutetium"],["Hf","Hafnium"],["Ta","Tantalum"],["W","Tungsten"],["Re","Rhenium"],["Os","Osmium"],["Ir","Iridium"],["Pt","Platinum"],["Au","Gold"],["Hg","Mercury"],
+["Tl","Thallium"],["Pb","Lead"],["Bi","Bismuth"],["Po","Polonium"],["At","Astatine"],["Rn","Radon"],["Fr","Francium"],["Ra","Radium"],["Ac","Actinium"],["Th","Thorium"],
+["Pa","Protactinium"],["U","Uranium"],["Np","Neptunium"],["Pu","Plutonium"],["Am","Americium"],["Cm","Curium"],["Bk","Berkelium"],["Cf","Californium"],["Es","Einsteinium"],["Fm","Fermium"],
+["Md","Mendelevium"],["No","Nobelium"],["Lr","Lawrencium"],["Rf","Rutherfordium"],["Db","Dubnium"],["Sg","Seaborgium"],["Bh","Bohrium"],["Hs","Hassium"],["Mt","Meitnerium"],["Ds","Darmstadtium"],
+["Rg","Roentgenium"],["Cn","Copernicium"],["Nh","Nihonium"],["Fl","Flerovium"],["Mc","Moscovium"],["Lv","Livermorium"],["Ts","Tennessine"],["Og","Oganesson"]
+];
+const props = {
+"Al":{density:2.70,mp:660.3,conductivity:37.7},"Au":{density:19.32,mp:1064.2,conductivity:45.2},"Ag":{density:10.49,mp:961.8,conductivity:630},"Cu":{density:8.96,mp:1084.6,conductivity:401},
+"Fe":{density:7.87,mp:1538,conductivity:10},"Ni":{density:8.90,mp:1455,conductivity:14.3},"Co":{density:8.86,mp:1495,conductivity:16},"Zn":{density:7.14,mp:419.5,conductivity:16.6},
+"Mg":{density:1.74,mp:650,conductivity:22.6},"Ti":{density:4.51,mp:1668,conductivity:3.3},"Cr":{density:7.19,mp:1907,conductivity:7.9},"Mn":{density:7.21,mp:1246,conductivity:0.7},
+"Sn":{density:7.31,mp:231.9,conductivity:9.2},"Pb":{density:11.34,mp:327.5,conductivity:4.8},"Si":{density:2.33,mp:1414,conductivity:0.001},"W":{density:19.25,mp:3422,conductivity:18.2},
+"Mo":{density:10.28,mp:2623,conductivity:18.7},"V":{density:6.11,mp:1910,conductivity:5.0},"Zr":{density:6.52,mp:1855,conductivity:2.4},"Nb":{density:8.57,mp:2477,conductivity:6.7},
+"Ta":{density:16.69,mp:3017,conductivity:7.6},"Pt":{density:21.45,mp:1768.3,conductivity:9.4},"Pd":{density:12.02,mp:1554.9,conductivity:9.5},"Hg":{density:13.53,mp:-38.8,conductivity:1.0},
+"Ga":{density:5.91,mp:29.8,conductivity:6.7},"Bi":{density:9.78,mp:271.4,conductivity:0.8},"Cd":{density:8.65,mp:321.1,conductivity:14.7},"Li":{density:0.534,mp:180.5,conductivity:10.8},
+"Na":{density:0.968,mp:97.8,conductivity:21},"K":{density:0.862,mp:63.4,conductivity:13.9},"Ca":{density:1.55,mp:842,conductivity:29.0},"Be":{density:1.85,mp:1287,conductivity:25}
+};
+const $=id=>document.getElementById(id);
+const opts=elements.map(([s,n])=>`<option value="${s}">${s} — ${n}</option>`).join("");
+["base","propertyElement","catalogueBase","catalogueSolute"].forEach(id=>$(id).innerHTML=opts);
+$("base").value="Au";$("propertyElement").value="Au";$("catalogueBase").value="Al";$("catalogueSolute").value="Ti";
+let lastRows=[];
+function makeRow(symbol="",pct=""){
+ const div=document.createElement("div");div.className="row composition-row";
+ div.innerHTML=`<div><label>Element</label><select class="el">${opts}</select></div><div><label>Target (wt.%)</label><input class="pct" type="number" min="0" max="100" step="any" value="${pct}" placeholder="e.g. 20"></div><div class="note" style="align-self:center">Final alloy percentage</div><div></div><button class="danger no-print remove">Remove</button>`;
+ div.querySelector(".el").value=symbol||"Cu";
+ div.querySelector(".remove").onclick=()=>{div.remove();syncFeeds();updateSum()};
+ div.querySelector(".el").onchange=()=>{syncFeeds();updateSum()};
+ div.querySelector(".pct").oninput=updateSum;
+ $("compositionRows").appendChild(div);
+}
+function comp(){return [...document.querySelectorAll(".composition-row")].map(r=>({el:r.querySelector(".el").value,pct:Number(r.querySelector(".pct").value)}))}
+function syncFeeds(){
+ const items=comp().filter(x=>x.el!==$("base").value);
+ const old={};document.querySelectorAll(".feed-row").forEach(r=>old[r.dataset.el]={purity:r.querySelector(".purity").value,recovery:r.querySelector(".recovery").value});
+ $("feedRows").innerHTML="";
+ [...new Set(items.map(x=>x.el))].forEach(el=>{
+ const d=document.createElement("div");d.className="row feed-row";d.dataset.el=el;
+ d.innerHTML=`<div><strong>${el}</strong><div class="note">${elements.find(x=>x[0]===el)?.[1]||""}</div></div><div><label>Feedstock purity (%)</label><input class="purity" type="number" min=".01" max="100" step="any" value="${old[el]?.purity||"99.5"}"></div><div><label>Recovery (%)</label><input class="recovery" type="number" min=".01" max="100" step="any" value="${old[el]?.recovery||"97"}"></div><div class="note">Elemental feedstock</div><div></div>`;
+ $("feedRows").appendChild(d);
+ });
+}
+function updateSum(){
+ const rows=comp();const sum=rows.reduce((a,b)=>a+(Number.isFinite(b.pct)?b.pct:0),0);
+ $("sumStatus").textContent=`Composition total: ${sum.toFixed(4)}%`;
+ $("sumStatus").className="status "+(Math.abs(sum-100)<0.0001?"ok":"warn");
+}
+function resetExample(){
+ $("batch").value=1000;$("base").value="Au";$("basePurity").value=99.9;$("baseRecovery").value=90;
+ $("compositionRows").innerHTML="";makeRow("Au",70);makeRow("Cu",20);makeRow("Fe",10);syncFeeds();updateSum();
+ $("messages").innerHTML="";$("resultContent").innerHTML="<p class='help'>Ready. Press Calculate Mass Balance to generate the report.</p>";$("exportActions").classList.add("hidden");
+}
+$("base").onchange=()=>{syncFeeds();updateSum()};
+$("addElement").onclick=()=>{makeRow();syncFeeds();updateSum()};
+$("loadExample").onclick=resetExample;$("reset").onclick=resetExample;
+function num(id){return Number($(id).value)}
+function calculate(){
+ const batch=num("batch"),bp=num("basePurity"),br=num("baseRecovery"),base=$("base").value,rows=comp();
+ let errors=[];
+ if(!(batch>0))errors.push("Batch size must be greater than zero.");
+ if(!(bp>0&&bp<=100))errors.push("Base-metal purity must be greater than 0 and no more than 100%.");
+ if(!(br>0&&br<=100))errors.push("Base-metal recovery must be greater than 0 and no more than 100%.");
+ if(rows.length<2)errors.push("Enter at least two composition elements.");
+ if(rows.some(x=>!Number.isFinite(x.pct)||x.pct<0||x.pct>100))errors.push("Every target percentage must be between 0 and 100.");
+ if(new Set(rows.map(x=>x.el)).size!==rows.length)errors.push("Each element can appear only once. Remove duplicate element rows.");
+ if(!rows.some(x=>x.el===base))errors.push(`The selected base metal (${base}) must be included in the target composition.`);
+ const sum=rows.reduce((a,b)=>a+b.pct,0);
+ if(Math.abs(sum-100)>0.0001)errors.push(`Target composition totals ${sum.toFixed(4)}%, not 100%.`);
+ const feeds={};document.querySelectorAll(".feed-row").forEach(r=>feeds[r.dataset.el]={purity:Number(r.querySelector(".purity").value),recovery:Number(r.querySelector(".recovery").value)});
+ rows.filter(x=>x.el!==base).forEach(x=>{let f=feeds[x.el];if(!f||!(f.purity>0&&f.purity<=100)||!(f.recovery>0&&f.recovery<=100))errors.push(`Enter valid purity and recovery (0–100%) for ${x.el}.`)});
+ if(errors.length){$("messages").innerHTML=`<div class="status error"><strong>Please correct these inputs:</strong><ul>${errors.map(e=>`<li>${e}</li>`).join("")}</ul></div>`;$("resultContent").innerHTML="";$("exportActions").classList.add("hidden");return}
+ const output=rows.map(x=>{const isBase=x.el===base;const purity=isBase?bp:feeds[x.el].purity;const recovery=isBase?br:feeds[x.el].recovery;const target=batch*x.pct/100;const charge=target/((purity/100)*(recovery/100));return {...x,target,purity,recovery,charge,impurity:charge*(1-purity/100)}});
+ const total=output.reduce((a,x)=>a+x.charge,0),totalImp=output.reduce((a,x)=>a+x.impurity,0);
+ lastRows=output;
+ $("messages").innerHTML=`<div class="status ok"><strong>Calculation completed.</strong> Your entered purity and recovery values were applied to each feedstock. No 100% recovery assumption was made.</div>`;
+ $("resultContent").innerHTML=`
+ <div class="kpis"><div class="kpi"><span>Target final batch</span><strong>${batch.toLocaleString(undefined,{maximumFractionDigits:3})} kg</strong></div><div class="kpi"><span>Base-metal target</span><strong>${rows.find(x=>x.el===base).pct.toFixed(3)}%</strong></div><div class="kpi"><span>Total estimated raw charge</span><strong>${total.toLocaleString(undefined,{maximumFractionDigits:3})} kg</strong></div></div>
+ <h3>Charge quantities</h3><div style="overflow-x:auto"><table><thead><tr><th>Input material</th><th>Route</th><th class="num">Target mass (kg)</th><th class="num">Purity</th><th class="num">Recovery</th><th class="num">Charge (kg)</th></tr></thead><tbody>${output.map(x=>`<tr><td><strong>${x.el}</strong> — ${elements.find(e=>e[0]===x.el)[1]}</td><td>${x.el===base?"Base-metal feedstock":"Elemental feedstock estimate"}</td><td class="num">${x.target.toFixed(3)}</td><td class="num">${x.purity.toFixed(2)}%</td><td class="num">${x.recovery.toFixed(2)}%</td><td class="num"><strong>${x.charge.toFixed(3)}</strong></td></tr>`).join("")}</tbody><tfoot><tr><th colspan="5">Total estimated raw charge</th><th class="num">${total.toFixed(3)} kg</th></tr></tfoot></table></div>
+ <h3>Final target composition</h3><div style="overflow-x:auto"><table><thead><tr><th>Element</th><th class="num">Target (wt.%)</th><th class="num">Target mass (kg)</th></tr></thead><tbody>${output.map(x=>`<tr><td>${x.el}</td><td class="num">${x.pct.toFixed(4)}%</td><td class="num">${x.target.toFixed(3)}</td></tr>`).join("")}</tbody></table></div>
+ <div class="status warn">Estimated unspecified feedstock impurities: <strong>${totalImp.toFixed(3)} kg</strong>. Their identities are not determined by purity percentage alone.</div>
+ <h3>Calculation method</h3><p class="note">For each element: charge (kg) = target element mass (kg) ÷ [(purity ÷ 100) × (recovery ÷ 100)]. Total raw charge = sum of all feedstock charges.</p>
+ <div class="status warn">Model limitation: this is a simplified independent-feedstock mass balance. It does not model chemical reactions, slag/dross losses beyond the entered recovery, evaporation, or the effect of alloy processing on final properties.</div>`;
+ $("exportActions").classList.remove("hidden");
+}
+$("calculate").onclick=calculate;
+$("propertyElement").onchange=showProperties;
+function showProperties(){
+ const el=$("propertyElement").value,n=elements.find(x=>x[0]===el)[1],p=props[el];
+ $("propertyResult").innerHTML=p?`<h3>${el} — ${n}</h3><table><tbody><tr><th>Property</th><th>Reference value</th></tr><tr><td>Density (near room temperature)</td><td>${p.density} g/cm³</td></tr><tr><td>Melting point</td><td>${p.mp} °C</td></tr><tr><td>Electrical conductivity (approx.)</td><td>${p.conductivity} MS/m</td></tr><tr><td>Hardness / tensile strength</td><td>Not provided — depends on purity, form and test condition</td></tr></tbody></table><p class="note">Approximate pure-element reference values. Verify against a recognized materials handbook before formal engineering use.</p>`:`<h3>${el} — ${n}</h3><div class="status warn">A verified reference value is not included in this offline starter database. The element is still available for composition and mass-balance calculations. Do not substitute an invented value.</div>`;
+}
+const demoGrades=[
+{base:"Al",solute:"Ti",grade:"Al-Ti demonstration entry",composition:"Illustrative only — confirm supplier datasheet"},
+{base:"Al",solute:"B",grade:"Al-B demonstration entry",composition:"Illustrative only — confirm supplier datasheet"},
+{base:"Cu",solute:"P",grade:"Cu-P demonstration entry",composition:"Illustrative only — confirm supplier datasheet"},
+{base:"Ni",solute:"Cr",grade:"Ni-Cr demonstration entry",composition:"Illustrative only — confirm supplier datasheet"}
+];
+function checkCatalogue(){
+ const b=$("catalogueBase").value,s=$("catalogueSolute").value,found=demoGrades.filter(x=>x.base===b&&x.solute===s);
+ $("catalogueResult").className="status "+(found.length?"ok":"warn");
+ $("catalogueResult").innerHTML=found.length?found.map(x=>`<strong>${x.grade}</strong><br>${x.composition}<br><span class="note">This is a catalogue demonstration label, not a certified composition.</span>`).join("<hr>"):`No matching grade is listed for ${b}-${s} in this starter catalogue. The calculator will use an elemental feedstock estimate.`;
+}
+$("catalogueBase").onchange=checkCatalogue;$("catalogueSolute").onchange=checkCatalogue;
+$("csv").onclick=()=>{
+ if(!lastRows.length)return;
+ const lines=[["Element","Target wt.%","Target mass kg","Feedstock purity %","Recovery %","Required charge kg"],...lastRows.map(x=>[x.el,x.pct,x.target,x.purity,x.recovery,x.charge])];
+ const csv=lines.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="metal_alloy_mass_balance_report.csv";a.click();URL.revokeObjectURL(a.href);
+};
+$("print").onclick=()=>window.print();
+resetExample();showProperties();checkCatalogue();
+</script>
+</body>
+</html>
